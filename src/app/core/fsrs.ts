@@ -170,7 +170,9 @@ export function schedule(card: Card, rating: Rating, now: Date, options: FsrsOpt
   }
 
   const S = stabilityAfterSuccess(w, card.S, card.D, R, rating);
-  const days = intervalForRetention(S, retention);
+  // Easy always means "at least 4 days", even on a card that's already
+  // graduated — not just at the New/Learning -> Review transition.
+  const days = rating === Rating.Easy ? Math.max(4, intervalForRetention(S, retention)) : intervalForRetention(S, retention);
   return {
     state: CardState.Review,
     S,
@@ -215,7 +217,10 @@ function gradeNewOrLearning(
       lastReview: now.toISOString(),
     };
   }
-  if (rating === Rating.Good) {
+  // A brand-new card rated Good still has one more Learning step to go;
+  // a card that's already in Learning/Relearning graduates on Good too
+  // (only Easy graduates a New card straight away).
+  if (rating === Rating.Good && card.state === CardState.New) {
     return {
       state: CardState.Learning,
       S,
@@ -226,8 +231,9 @@ function gradeNewOrLearning(
       lastReview: now.toISOString(),
     };
   }
-  // Easy graduates straight to Review, at least 4 days out.
-  const days = Math.max(4, intervalForRetention(S, retention));
+  // Good (from Learning/Relearning) or Easy graduates to Review. Easy is
+  // guaranteed at least 4 days out; Good isn't.
+  const days = rating === Rating.Easy ? Math.max(4, intervalForRetention(S, retention)) : intervalForRetention(S, retention);
   return {
     state: CardState.Review,
     S,

@@ -73,6 +73,47 @@ describe('schedule', () => {
     expect(days).toBeGreaterThanOrEqual(4);
   });
 
+  it('graduates a Learning card to Review on Good, not just Easy', () => {
+    // A brand-new card's first Good keeps it in Learning (one more step)...
+    const now = new Date('2024-01-01T00:00:00Z');
+    const fresh = makeCard({ state: CardState.New });
+    const afterFirstGood = schedule(fresh, Rating.Good, now, OPTIONS);
+    expect(afterFirstGood.state).toBe(CardState.Learning);
+
+    // ...but once it's already in Learning, a second Good must graduate it
+    // to Review, not loop in Learning forever.
+    const learningCard: Card = { ...fresh, ...afterFirstGood };
+    const afterSecondGood = schedule(learningCard, Rating.Good, now, OPTIONS);
+    expect(afterSecondGood.state).toBe(CardState.Review);
+  });
+
+  it('graduates a Relearning card to Review on Good', () => {
+    const now = new Date('2024-06-01T00:00:00Z');
+    const card = makeCard({
+      state: CardState.Relearning,
+      S: 2,
+      D: 6,
+      lastReview: now.toISOString(),
+      due: now.toISOString(),
+    });
+    const result = schedule(card, Rating.Good, now, OPTIONS);
+    expect(result.state).toBe(CardState.Review);
+  });
+
+  it('keeps a mature Review card rated Easy at least 4 days out even with low stability', () => {
+    const now = new Date(2024, 5, 1);
+    const card = makeCard({
+      state: CardState.Review,
+      S: 1,
+      D: 9,
+      lastReview: now.toISOString(),
+      due: now.toISOString(),
+    });
+    const result = schedule(card, Rating.Easy, now, OPTIONS);
+    const days = (new Date(result.due).getTime() - now.getTime()) / 86_400_000;
+    expect(days).toBeGreaterThanOrEqual(4);
+  });
+
   it('uses the configured desired retention, not a hardcoded value, when graduating on Easy', () => {
     const now = new Date('2024-01-01T00:00:00Z');
     const card = makeCard({ state: CardState.New });
